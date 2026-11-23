@@ -2,6 +2,14 @@ import "server-only";
 
 import { stripe } from "@/lib/stripe";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import {
+  SETTLEMENT_COUNTRIES,
+  assessAccount,
+  isFinanciallyReady,
+  snapshotFromStripeAccount,
+  type Assessment,
+  type ConnectionType,
+} from "@/lib/stripe-account-status";
 
 /**
  * Stripe Connect — création de compte et onboarding hébergé.
@@ -19,12 +27,44 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
  * et documenté pour rester ajustable sans réécrire tout le système,
  * conformément à la consigne : la question juridique (club vs K-RÉ comme
  * "business of record") n'est pas tranchée dans ce chantier.
+ *
+ * Connexion et activation financière sont deux choses distinctes : un
+ * compte peut être relié à un club avant que Stripe ne l'ait validé. Les
+ * drapeaux stripe_charges_enabled / stripe_payouts_enabled, seuls lus par
+ * les garde-fous financiers, ne passent à vrai qu'une fois le compte
+ * réellement opérationnel (voir lib/stripe-account-status.ts).
  */
 
 const CONNECT_ACCOUNT_TYPE_DOC =
   "https://docs.stripe.com/api/accounts/create";
 
-export async function ensureClubStripeAccount(clubId: string) {
+export class StripeConnectInputError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status = 400) {
+    super(message);
+    this.name = "StripeConnectInputError";
+    this.status = status;
+  }
+}
+
+function resolveCountry(country: string | null | undefined) {
+  // Valeur absente ou vide : France, le pays par défaut.
+  const value = (country ?? "").trim().toUpperCase() || "FR";
+
+  if (!SETTLEMENT_COUNTRIES.includes(value)) {
+    throw new StripeConnectInputError(
+      "Ce pays n'est pas pris en charge pour recevoir des versements K-RÉ."
+    );
+  }
+
+  return value;
+}
+
+export async function ensureClubStripeAccount(
+  clubId: string,
+  options: { country?: string | null; email?: string | null } = {}
+) {
   const { data: club, error } = await supabaseAdmin
     .from("clubs")
     .select("id, name, stripe_account_id")
@@ -38,8 +78,12 @@ export async function ensureClubStripeAccount(clubId: string) {
     return club.stripe_account_id;
   }
 
+  const country = resolveCountry(options.country);
+
   const account = await stripe.accounts.create({
-    country: "FR",
+    country,
+    // Évite à l'organisateur de ressaisir un email déjà connu de K-RÉ.
+    ...(options.email ? { email: options.email } : {}),
     controller: {
       fees: { payer: "application" },
       losses: { payments: "application" },
@@ -126,40 +170,55 @@ export async function applyStripeAccountSnapshot(account: {
     return null;
   }
 
-  let chargesEnabled = Boolean(account.charges_enabled);
-  let payoutsEnabled = Boolean(account.payouts_enabled);
-  let detailsSubmitted = Boolean(account.details_submitted);
+  // Pour un compte OAuth, on ne se fie jamais à l'objet reçu (il peut
+  // provenir d'un ancien événement) : on relit l'état courant chez Stripe.
+  const source =
+    club.stripe_connection_type === "oauth"
+      ? await stripe.accounts.retrieve(account.id)
+      : account;
 
-  if (club.stripe_connection_type === "oauth") {
-    // Ne jamais reactiver un compte OAuth sur la seule
-    // base d'un ancien evenement Stripe.
-    const currentAccount = await stripe.accounts.retrieve(account.id);
+  const snapshot = snapshotFromStripeAccount(source);
 
-    const ready =
-      currentAccount.controller?.stripe_dashboard?.type === "full" &&
-      currentAccount.capabilities?.transfers === "active" &&
-      currentAccount.charges_enabled &&
-      currentAccount.payouts_enabled &&
-      currentAccount.details_submitted;
-
-    chargesEnabled = Boolean(ready);
-    payoutsEnabled = Boolean(ready);
-    detailsSubmitted = Boolean(currentAccount.details_submitted);
+  if (!snapshot) {
+    throw new Error("Compte Stripe illisible : synchronisation annulée.");
   }
 
-  const onboardingStatus = chargesEnabled
-    ? "complete"
-    : detailsSubmitted
-      ? "pending"
-      : "pending";
+  const connectionType: ConnectionType =
+    club.stripe_connection_type === "oauth" ? "oauth" : null;
+
+  const ready = isFinanciallyReady(snapshot, connectionType);
+
+  /*
+   * Drapeaux lus par tous les garde-fous financiers :
+   *  - compte OAuth : « prêt » composite (transferts actifs, paiements,
+   *    versements, informations soumises, pays pris en charge) ;
+   *  - compte créé par K-RÉ : drapeaux Stripe tels quels (règle
+   *    historique inchangée), sauf compte rejeté.
+   * Jamais vrais tant que Stripe n'a pas validé le compte.
+   */
+  const rejected =
+    snapshot.requirements.disabledReason?.startsWith("rejected.") === true;
+
+  const chargesEnabled =
+    connectionType === "oauth"
+      ? ready
+      : snapshot.chargesEnabled && !rejected;
+
+  const payoutsEnabled =
+    connectionType === "oauth"
+      ? ready
+      : snapshot.payoutsEnabled && !rejected;
+
+  const onboardingStatus = chargesEnabled ? "complete" : "pending";
 
   const updateQuery = supabaseAdmin
     .from("clubs")
     .update({
       stripe_charges_enabled: chargesEnabled,
       stripe_payouts_enabled: payoutsEnabled,
-      stripe_details_submitted: detailsSubmitted,
+      stripe_details_submitted: snapshot.detailsSubmitted,
       stripe_onboarding_status: onboardingStatus,
+      stripe_account_snapshot: snapshot,
       stripe_account_updated_at: new Date().toISOString(),
     })
     .eq("id", club.id)
@@ -200,6 +259,76 @@ export async function applyStripeAccountSnapshot(account: {
   }
 
   return data;
+}
+
+/**
+ * Actualisation à la demande de l'organisateur : relit le compte chez
+ * Stripe, met la base à jour et retourne le diagnostic à jour. Ne modifie
+ * jamais l'association d'un compte, seulement son état.
+ */
+export async function refreshClubStripeStatus(
+  clubId: string
+): Promise<{ assessment: Assessment | null; connected: boolean }> {
+  const { data: club, error } = await supabaseAdmin
+    .from("clubs")
+    .select("stripe_account_id, stripe_connection_type, stripe_oauth_revoked_at")
+    .eq("id", clubId)
+    .maybeSingle();
+
+  if (error) throw error;
+  if (!club?.stripe_account_id) {
+    return { assessment: null, connected: false };
+  }
+
+  if (club.stripe_oauth_revoked_at) {
+    return { assessment: null, connected: true };
+  }
+
+  const account = await stripe.accounts.retrieve(club.stripe_account_id);
+
+  await applyStripeAccountSnapshot(account);
+
+  const connectionType: ConnectionType =
+    club.stripe_connection_type === "oauth" ? "oauth" : null;
+
+  return {
+    assessment: assessAccount(snapshotFromStripeAccount(account), {
+      connectionType,
+    }),
+    connected: true,
+  };
+}
+
+/**
+ * Repart de zéro : détache le compte Stripe du club tant qu'aucun argent
+ * n'est en jeu. La base refuse l'opération (historique financier, compte
+ * déjà opérationnel) ; l'erreur est traduite en raison exploitable.
+ */
+export async function resetClubStripeConnection(
+  clubId: string,
+  userId: string
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const { error } = await supabaseAdmin.rpc(
+    "reset_club_stripe_connection",
+    { p_club_id: clubId, p_user_id: userId }
+  );
+
+  if (!error) return { ok: true };
+
+  if (error.code === "55000") {
+    return {
+      ok: false,
+      reason: /historique/i.test(error.message)
+        ? "financial_history"
+        : "already_active",
+    };
+  }
+
+  if (error.code === "42501") {
+    return { ok: false, reason: "unauthorized" };
+  }
+
+  throw error;
 }
 
 export { CONNECT_ACCOUNT_TYPE_DOC };

@@ -6,6 +6,7 @@ import {
 } from "@/lib/admin-access";
 
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { isClubSalesOpen } from "@/lib/stripe-account-status";
 
 type EventStatus =
   | "published"
@@ -206,36 +207,37 @@ export async function PATCH(
     }
 
 
+    /*
+     * Publier une soirée n'est PAS une opération financière : l'organisateur
+     * peut préparer, publier et partager sa soirée sans avoir fini Stripe.
+     *
+     * Ce qui reste interdit tant que Stripe n'a pas validé le compte, c'est
+     * d'ENCAISSER : create_full_payment_reservation (base de données)
+     * refuse toute réservation payante si le club n'est pas opérationnel,
+     * et la création de réservations à acompte est fermée par un
+     * déclencheur SQL. Cette route se contente donc de renseigner
+     * l'organisateur sur l'état des ventes.
+     */
+    let salesOpen = true;
+
     if (newStatus === "published") {
       const { data: club, error: clubError } =
         await supabaseAdmin
           .from("clubs")
           .select(
-            "stripe_account_id, stripe_charges_enabled, stripe_payouts_enabled"
+            "stripe_account_id, stripe_charges_enabled, commission_bps"
           )
           .eq("id", currentEvent.club_id)
           .maybeSingle();
 
       if (clubError) {
         return NextResponse.json(
-          { error: "Impossible de vérifier les paiements." },
+          { error: "Impossible de vérifier l'état des paiements." },
           { status: 500 }
         );
       }
 
-      if (
-        !club?.stripe_account_id ||
-        !club.stripe_charges_enabled ||
-        !club.stripe_payouts_enabled
-      ) {
-        return NextResponse.json(
-          {
-            error:
-              "Activez vos paiements Stripe avant de publier votre soirée.",
-          },
-          { status: 403 }
-        );
-      }
+      salesOpen = isClubSalesOpen(club);
     }
 
     // ========================================================
@@ -309,8 +311,9 @@ export async function PATCH(
       newStatus ===
       "published"
     ) {
-      message =
-        "La soirée est maintenant publiée.";
+      message = salesOpen
+        ? "La soirée est maintenant publiée."
+        : "La soirée est publiée. Les réservations s'ouvriront dès que votre compte Stripe sera activé.";
     }
 
     if (
@@ -348,6 +351,8 @@ export async function PATCH(
       },
 
       message,
+
+      salesOpen,
     });
   } catch (error) {
     console.error(

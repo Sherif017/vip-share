@@ -10,6 +10,7 @@ import {
 } from "@/lib/supabase";
 
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { isClubSalesOpen } from "@/lib/stripe-account-status";
 
 import CheckoutClient from "./CheckoutClient";
 
@@ -253,10 +254,7 @@ export default async function CheckoutPage({
       .single();
 
   const clubReady =
-    !clubFinancialError &&
-    clubFinancialState?.stripe_charges_enabled === true &&
-    Boolean(clubFinancialState?.stripe_account_id) &&
-    clubFinancialState?.commission_bps != null;
+    !clubFinancialError && isClubSalesOpen(clubFinancialState);
 
   const vipSubtotal = pricePerPerson * quantity;
 

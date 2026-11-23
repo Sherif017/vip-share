@@ -10,6 +10,8 @@ import {
 } from "@/lib/supabase";
 
 import BookingClient from "./BookingClient";
+import { supabaseAdmin } from "@/lib/supabase-admin";
+import { isClubSalesOpen } from "@/lib/stripe-account-status";
 
 type Club = {
   name: string;
@@ -188,6 +190,20 @@ export default async function BookingPage({
   const offer =
     offerData as VipOffer;
 
+  // L'état financier du club n'est jamais lisible publiquement : il est
+  // lu côté serveur et seul un booléen (« ventes ouvertes ») est transmis.
+  const { data: clubFinancialState } = await supabaseAdmin
+    .from("events")
+    .select("clubs(stripe_account_id, stripe_charges_enabled, commission_bps)")
+    .eq("id", event.id)
+    .maybeSingle();
+
+  const financialClub = Array.isArray(clubFinancialState?.clubs)
+    ? clubFinancialState?.clubs[0]
+    : clubFinancialState?.clubs;
+
+  const salesOpen = isClubSalesOpen(financialClub);
+
   return (
     <BookingClient
       slug={event.slug}
@@ -218,15 +234,10 @@ export default async function BookingPage({
       pricePerPerson={Number(
         offer.price_per_person
       )}
-      depositPerPerson={Number(
-        offer.deposit_per_person
-      )}
-      remainingPerPerson={Number(
-        offer.remaining_per_person
-      )}
       bookingDeadline={
         offer.booking_deadline
       }
+      salesOpen={salesOpen}
     />
   );
 }

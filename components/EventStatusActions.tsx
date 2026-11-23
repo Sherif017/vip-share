@@ -36,6 +36,13 @@ export default function EventStatusActions({
   ] =
     useState("");
 
+  // Information non bloquante : soirée publiée, ventes pas encore ouvertes.
+  const [
+    notice,
+    setNotice,
+  ] =
+    useState("");
+
   async function updateStatus(
     newStatus: EventStatus
   ) {
@@ -61,6 +68,7 @@ export default function EventStatusActions({
     );
 
     setError("");
+    setNotice("");
 
     try {
       const response =
@@ -92,6 +100,14 @@ export default function EventStatusActions({
           data.error ||
             "Impossible de modifier le statut."
         );
+      }
+
+      if (
+        newStatus === "published" &&
+        data.salesOpen === false &&
+        typeof data.message === "string"
+      ) {
+        setNotice(data.message);
       }
 
       router.refresh();
@@ -176,6 +192,15 @@ export default function EventStatusActions({
         </button>
 
       </div>
+
+      {notice && (
+        <p
+          role="status"
+          className="mt-3 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-sm text-amber-300"
+        >
+          {notice}
+        </p>
+      )}
 
       {error && (
         <p className="mt-3 text-sm text-red-400">

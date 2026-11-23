@@ -22,12 +22,17 @@ type BookingClientProps = {
   spotsReserved: number;
 
   pricePerPerson: number;
-  depositPerPerson: number;
-  remainingPerPerson: number;
 
   bookingDeadline:
     | string
     | null;
+
+  /**
+   * Vrai quand le club peut encaisser (Stripe relié et activé,
+   * commission configurée). Calculé côté serveur. Faux : la soirée est
+   * visible mais les réservations ne sont pas encore ouvertes.
+   */
+  salesOpen: boolean;
 };
 
 function formatMoney(
@@ -60,10 +65,9 @@ export default function BookingClient({
   spotsReserved,
 
   pricePerPerson,
-  depositPerPerson,
-  remainingPerPerson,
 
   bookingDeadline,
+  salesOpen,
 }: BookingClientProps) {
   const availableSpots =
     Math.max(
@@ -89,18 +93,11 @@ export default function BookingClient({
 
   const canBook =
     availableSpots > 0 &&
-    !deadlinePassed;
+    !deadlinePassed &&
+    salesOpen;
 
   const totalPrice =
     pricePerPerson *
-    quantity;
-
-  const totalDeposit =
-    depositPerPerson *
-    quantity;
-
-  const totalRemaining =
-    remainingPerPerson *
     quantity;
 
   const formattedDate =
@@ -328,40 +325,33 @@ export default function BookingClient({
                 <div className="border-t border-zinc-800 pt-5">
                   <div className="mb-2 flex justify-between">
                     <span className="text-zinc-400">
-                      Deposit
+                      Prix des places
                     </span>
 
                     <span className="text-xl font-bold">
                       {formatMoney(
-                        totalDeposit
+                        totalPrice
                       )}
                       €
                     </span>
                   </div>
 
                   <p className="text-xs text-zinc-500">
-                    {formatMoney(
-                      depositPerPerson
-                    )}
-                    € de Deposit par
-                    personne.
+                    Les frais de service K-RÉ sont
+                    ajoutés à l&apos;étape suivante, avant
+                    le paiement.
                   </p>
                 </div>
-
-                <div className="flex justify-between border-t border-zinc-800 pt-5">
-                  <span className="text-zinc-400">
-                    À payer sur
-                    place
-                  </span>
-
-                  <span className="font-semibold">
-                    {formatMoney(
-                      totalRemaining
-                    )}
-                    €
-                  </span>
-                </div>
               </div>
+
+              {!salesOpen &&
+                !deadlinePassed &&
+                availableSpots > 0 && (
+                  <p className="mt-6 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-sm text-amber-300">
+                    Les réservations de cet établissement ne sont pas
+                    encore ouvertes. Revenez très bientôt.
+                  </p>
+                )}
 
               {deadlinePassed && (
                 <p className="mt-6 text-sm text-red-400">
@@ -380,7 +370,7 @@ export default function BookingClient({
                 >
                   Continuer ·{" "}
                   {formatMoney(
-                    totalDeposit
+                    totalPrice
                   )}
                   €
                 </Link>
@@ -392,15 +382,17 @@ export default function BookingClient({
                 >
                   {deadlinePassed
                     ? "Réservations terminées"
-                    : "Complet"}
+                    : availableSpots <= 0
+                      ? "Complet"
+                      : "Réservations bientôt ouvertes"}
                 </button>
               )}
 
               <p className="mt-4 text-center text-xs text-zinc-500">
-                Tu paies le
-                Deposit maintenant.
-                Le reste sera réglé
-                directement sur
+                Tu paies tes places
+                en une fois, frais de
+                service K-RÉ inclus.
+                Rien à régler sur
                 place.
               </p>
             </div>

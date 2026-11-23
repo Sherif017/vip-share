@@ -21,7 +21,9 @@
     "test:full-payment-refund": "node --test tests/full-payment-refund.test.mjs",
     "test:full-payment-supplement-refund": "node --test tests/full-payment-supplement-refund.test.mjs",
     "test:full-payment-supplement": "node --test tests/full-payment-supplement.test.mjs",
-    "test:stripe-oauth": "node --test tests/stripe-oauth.test.mjs"
+    "test:stripe-oauth": "node --test tests/stripe-oauth.test.mjs",
+    "test:stripe-account-status": "node --test tests/stripe-account-status.test.mjs",
+    "test:stripe-flexible-onboarding": "node --test tests/stripe-flexible-onboarding.test.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

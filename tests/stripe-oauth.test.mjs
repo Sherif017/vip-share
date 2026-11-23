@@ -13,8 +13,20 @@ const ACCOUNT_ID = "acct_testclub";
 const REDIRECT_URI =
   "https://example.test/api/stripe/connect/callback";
 
+/*
+ * Modules PURS (aucun réseau, aucune base) : chargés tels quels, avec le
+ * même environnement que le module qui les importe, plutôt que simulés.
+ * Les tests exercent ainsi les vraies règles de connexion et de
+ * disponibilité financière.
+ */
+const PURE_MODULES = {
+  "@/lib/stripe-account-status": "lib/stripe-account-status.ts",
+  "@/lib/stripe-mode": "lib/stripe-mode.ts",
+};
+
 function loadModule(file, dependencies = {}, env = {}) {
   const source = readFileSync(file, "utf8");
+  const pureCache = {};
 
   const transpiled = ts.transpileModule(source, {
     compilerOptions: {
@@ -38,6 +50,11 @@ function loadModule(file, dependencies = {}, env = {}) {
 
         if (Object.hasOwn(dependencies, name)) {
           return dependencies[name];
+        }
+
+        if (Object.hasOwn(PURE_MODULES, name)) {
+          pureCache[name] ??= loadModule(PURE_MODULES[name], {}, env);
+          return pureCache[name];
         }
 
         throw new Error(`Unexpected dependency: ${name}`);
@@ -370,7 +387,6 @@ test("12. Compte Stripe actif : remplacement interdit", async () => {
   for (const flags of [
     { stripe_charges_enabled: true },
     { stripe_payouts_enabled: true },
-    { stripe_details_submitted: true },
     { stripe_onboarding_status: "complete" },
   ]) {
     const { result } = await checkEligibility({
@@ -383,6 +399,21 @@ test("12. Compte Stripe actif : remplacement interdit", async () => {
     assert.equal(result.allowed, false);
     assert.equal(result.reason, "already_active");
   }
+});
+
+test("12b. Informations soumises, verification en cours : remplacable", async () => {
+  // Avoir fini son inscription chez Stripe n'est pas etre operationnel :
+  // tant que ni les paiements ni les versements ne sont actifs et
+  // qu'aucun argent n'a circule, l'organisateur peut changer de compte.
+  const { result } = await checkEligibility({
+    club: makeClub({
+      stripe_account_id: ACCOUNT_ID,
+      stripe_details_submitted: true,
+      stripe_onboarding_status: "pending",
+    }),
+  });
+
+  assert.equal(result.allowed, true);
 });
 
 test("13. Historique financier : remplacement interdit", async () => {
@@ -422,7 +453,6 @@ test("16. Compte Express actif chez Stripe : remplacement interdit", async () =>
   for (const flags of [
     { charges_enabled: true },
     { payouts_enabled: true },
-    { details_submitted: true },
   ]) {
     const { result } = await checkEligibility({
       club: makeClub({
@@ -439,6 +469,24 @@ test("16. Compte Express actif chez Stripe : remplacement interdit", async () =>
     assert.equal(result.allowed, false);
     assert.equal(result.reason, "account_not_replaceable");
   }
+});
+
+test("16b. Compte Express avec informations soumises mais non actif : remplacable", async () => {
+  const { result } = await checkEligibility({
+    club: makeClub({
+      stripe_account_id: ACCOUNT_ID,
+    }),
+    account: {
+      controller: {
+        stripe_dashboard: { type: "express" },
+      },
+      charges_enabled: false,
+      payouts_enabled: false,
+      details_submitted: true,
+    },
+  });
+
+  assert.equal(result.allowed, true);
 });
 
 test("17. Compte non Express existant : remplacement interdit", async () => {
@@ -462,11 +510,58 @@ test("18. Compte OAuth actif : changement interdit", async () => {
     club: makeClub({
       stripe_account_id: ACCOUNT_ID,
       stripe_connection_type: "oauth",
+      stripe_charges_enabled: true,
+      stripe_payouts_enabled: true,
+      stripe_onboarding_status: "complete",
     }),
   });
 
   assert.equal(result.allowed, false);
   assert.equal(result.reason, "already_active");
+});
+
+test("18b. OAuth relie mais non valide, sans historique : remplacable", async () => {
+  // Un organisateur qui a relie un compte inadapte ou en cours de
+  // verification ne doit jamais rester bloque : tant qu'aucun argent
+  // n'est en jeu, il peut choisir un autre compte.
+  const { result, calls } = await checkEligibility({
+    club: makeClub({
+      stripe_account_id: ACCOUNT_ID,
+      stripe_connection_type: "oauth",
+      stripe_onboarding_status: "pending",
+    }),
+  });
+
+  assert.equal(result.allowed, true);
+  assert.equal(result.accountId, ACCOUNT_ID);
+  assert.equal(calls.transactions.length, 1);
+});
+
+test("18c. OAuth non valide MAIS historique financier : remplacement interdit", async () => {
+  const { result } = await checkEligibility({
+    club: makeClub({
+      stripe_account_id: ACCOUNT_ID,
+      stripe_connection_type: "oauth",
+      stripe_onboarding_status: "pending",
+    }),
+    count: 3,
+  });
+
+  assert.equal(result.allowed, false);
+  assert.equal(result.reason, "financial_history");
+});
+
+test("18d. OAuth non valide, historique inconnu : refus preventif", async () => {
+  const { result } = await checkEligibility({
+    club: makeClub({
+      stripe_account_id: ACCOUNT_ID,
+      stripe_connection_type: "oauth",
+    }),
+    count: null,
+  });
+
+  assert.equal(result.allowed, false);
+  assert.equal(result.reason, "financial_history");
 });
 
 test("19. OAuth revoque : reconnexion autorisee avec historique", async () => {
@@ -670,7 +765,7 @@ function makeRouteHarness({
         };
       }
 
-      if (name === "link_club_stripe_oauth_account") {
+      if (name === "link_club_stripe_oauth_account_v2") {
         calls.link.push(args);
 
         return Promise.resolve({
@@ -921,6 +1016,12 @@ test("30. Callback valide : association du compte existant", async () => {
   assert.equal(args.p_state_id, STATE_ID);
   assert.equal(args.p_stripe_account_id, ACCOUNT_ID);
   assert.equal(args.p_expected_account_id, null);
+
+  // L'etat reel du compte est transmis a la base : jamais force a true.
+  assert.equal(args.p_ready, true);
+  assert.equal(args.p_details_submitted, true);
+  assert.equal(args.p_snapshot.id, ACCOUNT_ID);
+  assert.equal(args.p_snapshot.country, "FR");
 });
 
 test("31. State absent ou malforme : refus avant Stripe", async () => {
@@ -1039,9 +1140,11 @@ test("38. Mode Stripe incompatible : refus", async () => {
     },
   });
 
+  // Reglage de la plateforme (TEST/LIVE) : le message n'accuse pas
+  // l'organisateur et le refus intervient avant toute lecture du compte.
   assert.equal(
     callbackStatus(await h.callback()),
-    "incompatible"
+    "platform_config"
   );
 
   assert.equal(h.calls.accounts.length, 0);
@@ -1059,22 +1162,24 @@ test("39. Autorisation Stripe read_only : refus", async () => {
 
   assert.equal(
     callbackStatus(await h.callback()),
-    "incompatible"
+    "scope_insufficient"
   );
 
   assert.equal(h.calls.link.length, 0);
 });
 
-test("40. Compte Stripe incompatible ou non operationnel", async () => {
+test("40. Compte non encore operationnel : RELIE, mais aucune vente ouverte", async () => {
+  // Avant : tout compte non parfaitement valide etait rejete avec un
+  // message generique. Desormais le compte est relie et l'organisateur
+  // voit ce qu'il reste a faire ; les drapeaux financiers restent faux.
   for (const overrides of [
     { country: "US" },
     { charges_enabled: false },
     { payouts_enabled: false },
     { details_submitted: false },
     { capabilities: { transfers: "inactive" } },
-    { controller: {
-      stripe_dashboard: { type: "express" },
-    } },
+    { capabilities: { transfers: "pending" } },
+    { capabilities: {} },
   ]) {
     const h = makeRouteHarness({
       account: makeReadyAccount(overrides),
@@ -1082,11 +1187,87 @@ test("40. Compte Stripe incompatible ou non operationnel", async () => {
 
     assert.equal(
       callbackStatus(await h.callback()),
-      "incompatible"
+      "connected_pending",
+      JSON.stringify(overrides)
+    );
+
+    assert.equal(h.calls.link.length, 1);
+    assert.equal(
+      h.calls.link[0].p_ready,
+      false,
+      "aucune vente ne doit s'ouvrir : " + JSON.stringify(overrides)
+    );
+  }
+});
+
+test("40b. Compte non standard et pays de l'EEE : relie ET operationnel", async () => {
+  for (const overrides of [
+    { country: "BE" },
+    { country: "DE" },
+    { country: "CH" },
+    { controller: { stripe_dashboard: { type: "express" } } },
+    { controller: { stripe_dashboard: { type: "none" } } },
+  ]) {
+    const h = makeRouteHarness({
+      account: makeReadyAccount(overrides),
+    });
+
+    assert.equal(
+      callbackStatus(await h.callback()),
+      "success",
+      JSON.stringify(overrides)
+    );
+
+    assert.equal(h.calls.link[0].p_ready, true);
+  }
+});
+
+test("40c. Compte rejete par Stripe : refus, rien n'est relie", async () => {
+  for (const reason of ["rejected.fraud", "rejected.other", "rejected.terms_of_service"]) {
+    const h = makeRouteHarness({
+      account: makeReadyAccount({
+        requirements: { disabled_reason: reason },
+      }),
+    });
+
+    assert.equal(
+      callbackStatus(await h.callback()),
+      "rejected",
+      reason
     );
 
     assert.equal(h.calls.link.length, 0);
   }
+});
+
+test("40d. Compte tout juste cree (rien d'active) : relie, diagnostic conserve", async () => {
+  const h = makeRouteHarness({
+    account: makeReadyAccount({
+      charges_enabled: false,
+      payouts_enabled: false,
+      details_submitted: false,
+      capabilities: { transfers: "inactive" },
+      requirements: {
+        currently_due: ["external_account", "individual.verification.document"],
+        past_due: [],
+        eventually_due: [],
+        pending_verification: [],
+        disabled_reason: "requirements.past_due",
+      },
+    }),
+  });
+
+  assert.equal(
+    callbackStatus(await h.callback()),
+    "connected_pending"
+  );
+
+  const args = h.calls.link[0];
+
+  assert.equal(args.p_ready, false);
+  assert.equal(args.p_details_submitted, false);
+  // L'instantane enregistre permet d'expliquer ce qui manque.
+  assert.equal(args.p_snapshot.requirements.currentlyDue.length, 2);
 });
 
 test("41. Compte Stripe de K-RE lui-meme : refus", async () => {
@@ -1096,7 +1277,7 @@ test("41. Compte Stripe de K-RE lui-meme : refus", async () => {
 
   assert.equal(
     callbackStatus(await h.callback()),
-    "incompatible"
+    "platform_account"
   );
 
   assert.equal(h.calls.link.length, 0);
@@ -1817,11 +1998,7 @@ test("68. OAuth non operationnel : paiements desactives", async () => {
     { payouts_enabled: false },
     { details_submitted: false },
     { capabilities: { transfers: "inactive" } },
-    {
-      controller: {
-        stripe_dashboard: { type: "express" },
-      },
-    },
+    { country: "US" },
   ]) {
     const h = makeSyncHarness({
       club: makeOAuthClub(),
@@ -1841,6 +2018,49 @@ test("68. OAuth non operationnel : paiements desactives", async () => {
     assert.equal(club.stripe_payouts_enabled, false);
     assert.equal(club.stripe_onboarding_status, "pending");
   }
+});
+
+test("68b. OAuth : le type de tableau de bord n'est plus une condition", async () => {
+  for (const type of ["express", "none"]) {
+    const h = makeSyncHarness({
+      club: makeOAuthClub(),
+      account: makeReadyAccount({
+        controller: { stripe_dashboard: { type } },
+      }),
+    });
+
+    await h.connect.applyStripeAccountSnapshot({ id: ACCOUNT_ID });
+
+    assert.equal(h.getClub().stripe_charges_enabled, true, type);
+    assert.equal(h.getClub().stripe_payouts_enabled, true, type);
+  }
+});
+
+test("68c. L'instantane de diagnostic est enregistre a chaque synchronisation", async () => {
+  const h = makeSyncHarness({
+    club: makeOAuthClub(),
+    account: makeReadyAccount({
+      charges_enabled: false,
+      payouts_enabled: false,
+      capabilities: { transfers: "pending" },
+      requirements: {
+        currently_due: [],
+        past_due: [],
+        eventually_due: [],
+        pending_verification: ["individual.verification.document"],
+        disabled_reason: "requirements.pending_verification",
+      },
+    }),
+  });
+
+  await h.connect.applyStripeAccountSnapshot({ id: ACCOUNT_ID });
+
+  const snapshot = h.getClub().stripe_account_snapshot;
+
+  assert.equal(snapshot.id, ACCOUNT_ID);
+  assert.equal(snapshot.transfersStatus, "pending");
+  assert.equal(snapshot.requirements.pendingVerification.length, 1);
+  assert.equal(h.getClub().stripe_charges_enabled, false);
 });
 
 test("69. OAuth revoque : aucune reactivation par snapshot", async () => {

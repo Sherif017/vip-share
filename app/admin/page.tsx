@@ -9,6 +9,10 @@ import {
 } from "@/lib/admin-access";
 
 import { syncClubStripeAccountStatus } from "@/lib/stripe-connect";
+import {
+  assessAccount,
+  parseStoredSnapshot,
+} from "@/lib/stripe-account-status";
 
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import StripeConnectStatusCard from "@/components/manager/StripeConnectStatusCard";
@@ -228,16 +232,65 @@ export default async function AdminPage({
   const { data: stripeClubsData } = visibleStripeClubIds.length > 0
     ? await supabaseAdmin
         .from("clubs")
-        .select("id, name, stripe_charges_enabled, stripe_onboarding_status, stripe_connection_type, stripe_oauth_revoked_at")
+        .select("id, name, stripe_account_id, stripe_charges_enabled, stripe_payouts_enabled, stripe_onboarding_status, stripe_connection_type, stripe_oauth_revoked_at, stripe_account_snapshot")
         .in("id", visibleStripeClubIds as string[])
     : { data: [] };
 
-  const stripeClubs = (stripeClubsData ?? []) as {
-    id: string; name: string; stripe_charges_enabled: boolean;
+  const stripeClubRows = (stripeClubsData ?? []) as {
+    id: string; name: string; stripe_account_id: string | null;
+    stripe_charges_enabled: boolean; stripe_payouts_enabled: boolean;
     stripe_onboarding_status: "not_started" | "pending" | "complete";
     stripe_connection_type: "express" | "oauth" | null;
     stripe_oauth_revoked_at: string | null;
+    stripe_account_snapshot: unknown;
   }[];
+
+  // Un historique financier (même une tentative de paiement en attente)
+  // interdit de remplacer automatiquement le compte Stripe d'un club.
+  const clubsWithHistory = new Set<string>();
+
+  await Promise.all(
+    stripeClubRows.map(async (row) => {
+      const { count } = await supabaseAdmin
+        .from("payment_transactions")
+        .select("id", { count: "exact", head: true })
+        .eq("club_id", row.id);
+
+      // En cas de doute (erreur de lecture), on considère qu'il existe un
+      // historique : la prudence prime sur la commodité.
+      if (count === null || count > 0) clubsWithHistory.add(row.id);
+    })
+  );
+
+  // Diagnostic calculé à partir de l'instantané enregistré : aucun appel
+  // Stripe à l'affichage de la page.
+  const stripeClubs = stripeClubRows.map((row) => {
+    const connectionType =
+      row.stripe_connection_type === "oauth" ? "oauth" : null;
+
+    const connected = Boolean(row.stripe_account_id);
+    const ready =
+      connected &&
+      row.stripe_charges_enabled &&
+      row.stripe_payouts_enabled;
+
+    const assessment = connected
+      ? assessAccount(
+          parseStoredSnapshot(row.stripe_account_snapshot),
+          { connectionType }
+        )
+      : null;
+
+    return {
+      ...row,
+      connected,
+      ready,
+      // Les drapeaux de la base font foi pour les ventes (« ready ») ;
+      // l'instantané ne sert qu'à expliquer ce qui manque.
+      assessment,
+      canReplace: !clubsWithHistory.has(row.id) && !ready,
+    };
+  });
 
   // ==========================================================
   // UI
@@ -246,11 +299,16 @@ export default async function AdminPage({
   const oauthEnabled = isStripeOAuthEnabled();
 
   const oauthMessages: Record<string, string> = {
-    success: "Votre compte Stripe a bien été associé à K-RÉ.",
+    success: "Votre compte Stripe est connecté et vos paiements sont activés.",
+    connected_pending: "Votre compte Stripe est bien relié à K-RÉ. Stripe n'a pas encore fini de le valider : consultez ci-dessous ce qu'il reste à faire. Vous pouvez déjà préparer et publier vos soirées.",
+    scope_insufficient: "Autorisation incomplète : relancez la connexion et acceptez l'autorisation demandée par Stripe.",
+    platform_config: "La connexion n'a pas pu aboutir à cause d'un réglage de la plateforme K-RÉ, et non à cause de votre compte. K-RÉ en a été informé : réessayez dans un instant ou écrivez-nous à support@k-re.org.",
+    platform_account: "Vous avez sélectionné le compte Stripe de K-RÉ. Choisissez le compte de votre établissement.",
+    rejected: "Stripe a refusé ce compte. Utilisez un autre compte Stripe ou contactez Stripe pour en connaître la raison.",
     cancelled: "La connexion Stripe a été annulée.",
     invalid_state: "Votre session de connexion a expiré. Veuillez réessayer.",
     unauthorized: "Vous n'êtes pas autorisé à effectuer cette opération.",
-    incompatible: "Ce compte Stripe ne répond pas aux conditions requises. Contactez K-RÉ.",
+    incompatible: "Ce compte Stripe n'a pas pu être relié. Réessayez ou écrivez-nous à support@k-re.org.",
     already_connected: "Un compte Stripe est déjà associé à ce club.",
     not_eligible: "Ce club ne peut pas modifier son compte Stripe actuellement.",
     account_changed: "La configuration Stripe a changé. Veuillez réessayer.",
@@ -352,7 +410,8 @@ export default async function AdminPage({
             className="mt-12 border-t border-white/10 pt-5"
             open={
               expressMessage !== null ||
-              stripeClubs.some((c) => !c.stripe_charges_enabled)
+              oauthStatus !== "" ||
+              stripeClubs.some((c) => !c.ready)
             }
           >
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-2 text-sm">
@@ -361,11 +420,11 @@ export default async function AdminPage({
               </span>
 
               <span className={
-                stripeClubs.every((c) => c.stripe_charges_enabled)
+                stripeClubs.every((c) => c.ready)
                   ? "text-emerald-400"
                   : "text-amber-400"
               }>
-                {stripeClubs.every((c) => c.stripe_charges_enabled)
+                {stripeClubs.every((c) => c.ready)
                   ? "Activés"
                   : "Configuration requise"}
                 {" · "}
@@ -379,11 +438,15 @@ export default async function AdminPage({
                   key={c.id}
                   clubId={c.id}
                   clubName={c.name}
-                  status={c.stripe_onboarding_status}
-                  chargesEnabled={c.stripe_charges_enabled}
+                  connected={c.connected}
+                  ready={c.ready}
                   oauthEnabled={oauthEnabled}
                   connectionType={c.stripe_connection_type}
                   oauthRevoked={Boolean(c.stripe_oauth_revoked_at)}
+                  level={c.assessment?.level ?? null}
+                  issues={c.assessment?.issues ?? []}
+                  primaryFix={c.assessment?.primaryFix ?? "none"}
+                  canReplace={c.canReplace}
                 />
               ))}
             </div>

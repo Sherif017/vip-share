@@ -8,6 +8,13 @@ import {
   hashOAuthState,
   exchangeStripeOAuthCode,
 } from "@/lib/stripe-oauth";
+import { getServerStripeMode } from "@/lib/stripe-mode";
+import {
+  checkConnection,
+  isFinanciallyReady,
+  snapshotFromStripeAccount,
+  type IssueCode,
+} from "@/lib/stripe-account-status";
 
 import { checkStripeOAuthEligibility } from "@/lib/stripe-oauth-eligibility";
 
@@ -33,6 +40,18 @@ function finish(status: string) {
 
   return response;
 }
+
+/*
+ * Code de retour affiché à l'organisateur pour chaque motif de refus de
+ * connexion. Un code par motif : l'écran peut ainsi expliquer
+ * précisément ce qui s'est passé et ce qu'il peut faire.
+ */
+const CONNECTION_STATUS: Partial<Record<IssueCode, string>> = {
+  scope_insufficient: "scope_insufficient",
+  mode_mismatch: "platform_config",
+  platform_account: "platform_account",
+  rejected: "rejected",
+};
 
 export async function GET(request: Request) {
   try {
@@ -130,16 +149,30 @@ export async function GET(request: Request) {
       return finish("wrong_account");
     }
 
-    const key = process.env.STRIPE_SECRET_KEY ?? "";
-    const liveMode = /^(sk|rk)_live_/.test(key);
-    const testMode = /^(sk|rk)_test_/.test(key);
+    const serverMode = getServerStripeMode();
 
-    if (
-      (!liveMode && !testMode) ||
-      result.livemode !== liveMode ||
-      result.scope !== "read_write"
-    ) {
-      return finish("incompatible");
+    /*
+     * Contrôles qui ne nécessitent aucun appel Stripe : autorisation
+     * accordée et cohérence TEST / LIVE. Ils passent AVANT toute lecture
+     * du compte.
+     */
+    const early = checkConnection({
+      accountId: result.stripeAccountId,
+      platformAccountId: null,
+      accountLivemode: result.livemode,
+      serverMode,
+      scope: result.scope,
+      snapshot: null,
+    });
+
+    if (early) {
+      console.warn("Stripe OAuth: connexion refusee", {
+        clubId,
+        accountId: result.stripeAccountId,
+        reason: early.code,
+      });
+
+      return finish(CONNECTION_STATUS[early.code] ?? "failed");
     }
 
     const account = await stripe.accounts.retrieve(
@@ -148,16 +181,37 @@ export async function GET(request: Request) {
 
     const platformAccount = await stripe.accounts.retrieve(null);
 
-    if (
-      account.id === platformAccount.id ||
-      account.country !== "FR" ||
-      account.controller?.stripe_dashboard?.type !== "full" ||
-      account.capabilities?.transfers !== "active" ||
-      !account.charges_enabled ||
-      !account.payouts_enabled ||
-      !account.details_submitted
-    ) {
-      return finish("incompatible");
+    const snapshot = snapshotFromStripeAccount(account);
+
+    if (!snapshot) {
+      console.error("Stripe OAuth: compte illisible", { clubId });
+      return finish("failed");
+    }
+
+    /*
+     * Seuls restent bloquants : le compte de la plateforme elle-même et
+     * un compte rejeté par Stripe. Pays, type de compte, informations
+     * soumises, paiements, versements, capacité de transferts ne
+     * bloquent PLUS la connexion : ils déterminent seulement si les
+     * ventes peuvent s'ouvrir (voir isFinanciallyReady).
+     */
+    const blocked = checkConnection({
+      accountId: result.stripeAccountId,
+      platformAccountId: platformAccount.id,
+      accountLivemode: result.livemode,
+      serverMode,
+      scope: result.scope,
+      snapshot,
+    });
+
+    if (blocked) {
+      console.warn("Stripe OAuth: connexion refusee", {
+        clubId,
+        accountId: result.stripeAccountId,
+        reason: blocked.code,
+      });
+
+      return finish(CONNECTION_STATUS[blocked.code] ?? "failed");
     }
 
     // Nouvelle verification juste avant l'association.
@@ -170,14 +224,19 @@ export async function GET(request: Request) {
       return finish("account_changed");
     }
 
+    const ready = isFinanciallyReady(snapshot, "oauth");
+
     const { error: linkError } = await supabaseAdmin.rpc(
-      "link_club_stripe_oauth_account",
+      "link_club_stripe_oauth_account_v2",
       {
         p_club_id: clubId,
         p_user_id: access.userId,
         p_expected_account_id: expectedAccountId,
-        p_stripe_account_id: account.id,
+        p_stripe_account_id: snapshot.id,
         p_state_id: stateId,
+        p_ready: ready,
+        p_details_submitted: snapshot.detailsSubmitted,
+        p_snapshot: snapshot,
       }
     );
 
@@ -197,7 +256,10 @@ export async function GET(request: Request) {
       throw linkError;
     }
 
-    return finish("success");
+    // Compte relié. « success » = prêt à vendre ; « connected_pending »
+    // = relié mais Stripe n'a pas fini de le valider (le détail de ce
+    // qui reste à faire est affiché dans l'espace organisateur).
+    return finish(ready ? "success" : "connected_pending");
 
   } catch {
     console.error("Stripe OAuth: echec du callback.");
