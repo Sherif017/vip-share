@@ -27,6 +27,13 @@ export default function ManagerLayout({
             </Link>
 
             <Link
+              href="/manager/demandes"
+              className="rounded-full px-4 py-2 text-[#C0BBB1] transition hover:bg-white/[0.06] hover:text-white"
+            >
+              Demandes
+            </Link>
+
+            <Link
               href="/admin"
               className="rounded-full px-4 py-2 text-[#C0BBB1] transition hover:bg-white/[0.06] hover:text-white"
             >

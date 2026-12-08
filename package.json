@@ -9,6 +9,7 @@
     "check:staging": "node scripts/staging.mjs check",
     "build:staging": "node scripts/staging.mjs build",
     "test:checkout-retry": "node --test tests/checkout-retry.test.mjs",
+    "test:club-requests": "node --test tests/club-requests.test.mjs",
     "test:refund": "node --test tests/refund-route.test.mjs",
     "test:reservation-email": "node --test tests/reservation-confirmed-email.test.mjs",
     "test:reservation-email-p1": "node --test tests/reservation-emails-p1.test.mjs",

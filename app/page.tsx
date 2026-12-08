@@ -127,6 +127,15 @@ export default function HomePage() {
           </Link>
         </section>
 
+        <section className="kre-landing-section py-12 text-center" aria-labelledby="request-title">
+          <p className="eyebrow text-champagne">Ton club n&apos;est pas encore là ?</p>
+          <h2 id="request-title" className="mt-3 font-display text-3xl tracking-tight text-cream sm:text-5xl">Dis-nous lequel.</h2>
+          <p className="mx-auto mt-4 max-w-md text-base leading-7 text-muted">On te prévient quand il rejoint K-RÉ.</p>
+          <Link href="/pre-inscription" className="kre-primary-cta mt-6 inline-flex min-h-12 items-center justify-center rounded-full px-7 py-3 text-sm font-semibold transition">
+            Demander mon club <span className="ml-2" aria-hidden="true">→</span>
+          </Link>
+        </section>
+
         <section
           className="kre-landing-section py-16 text-center"
           aria-labelledby="organizer-title"

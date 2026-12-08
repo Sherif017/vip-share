@@ -82,6 +82,38 @@ export default function PrivacyPage() {
             </ul>
           </section>
 
+          <section id="demandes-de-clubs" className="scroll-mt-24">
+            <h2 className="mb-3 text-xl font-semibold text-cream">
+              Demandes de clubs (pré-inscription)
+            </h2>
+
+            <p>
+              Si vous utilisez la page « Quel club veux-tu voir
+              sur K-RÉ ? », nous collectons votre adresse email,
+              votre ville, le nom du club souhaité, la date de
+              votre consentement et, le cas échéant, la source du
+              lien utilisé (par exemple un réseau social).
+            </p>
+
+            <p className="mt-3">
+              Ces données servent uniquement à mesurer la demande
+              pour chaque club et à vous prévenir par email
+              lorsque ce club rejoint K-RÉ. La base légale est
+              votre consentement, que vous pouvez retirer à tout
+              moment. Elles sont conservées au plus 24 mois, ou
+              jusqu&apos;au retrait de votre consentement.
+            </p>
+
+            <p className="mt-3">
+              Pour demander la suppression de vos demandes,
+              écrivez-nous via la page{" "}
+              <a href="/contact" className="text-white underline underline-offset-4">
+                Contact
+              </a>
+              .
+            </p>
+          </section>
+
           <section>
             <h2 className="mb-3 text-xl font-semibold text-cream">
               Finalités et bases légales
