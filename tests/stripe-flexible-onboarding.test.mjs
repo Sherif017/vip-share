@@ -804,3 +804,14 @@ test("27. Pass et email : un paiement integral n'affiche ni Deposit ni reste sur
     assert.ok(/remainingAmount > 0|remaining_amount\) > 0/.test(source), `${name} : reste sur place non conditionnel`);
   }
 });
+
+test("28. Remboursement : le bouton manager appelle la route du paiement integral, avec confirmation ecrite", () => {
+  const button = readFileSync("components/manager/ManagerRefundButton.tsx", "utf8");
+  const page = readFileSync("app/manager/events/[id]/page.tsx", "utf8");
+
+  assert.ok(/\/api\/manager\/reservations\/\$\{reservationId\}\/refund/.test(button));
+  assert.ok(/REMBOURSER/.test(button), "confirmation ecrite obligatoire");
+  assert.ok(/ManagerRefundButton/.test(page));
+  // Le bouton n'est propose que pour une transaction confirmee.
+  assert.ok(/transaction\.status ===\s*"confirmed" && \(\s*<ManagerRefundButton/.test(page));
+});

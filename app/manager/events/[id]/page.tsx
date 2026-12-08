@@ -5,6 +5,7 @@ import {
   redirect,
 } from "next/navigation";
 
+import ManagerRefundButton from "@/components/manager/ManagerRefundButton";
 import SettlementActions from "@/components/manager/SettlementActions";
 import { getAdminAccess } from "@/lib/admin-access";
 import { supabaseAdmin } from "@/lib/supabase-admin";
@@ -806,6 +807,10 @@ export default async function ManagerEventPage({
                       <th className="px-5 py-4">
                         Transfert
                       </th>
+
+                      <th className="px-5 py-4">
+                        Action
+                      </th>
                     </tr>
                   </thead>
 
@@ -893,6 +898,23 @@ export default async function ManagerEventPage({
                                   transaction.transfer_status
                                 }
                               />
+                            </td>
+
+                            <td className="px-5 py-5">
+                              {transaction.status ===
+                                "confirmed" && (
+                                <ManagerRefundButton
+                                  reservationId={
+                                    transaction.reservation_id
+                                  }
+                                  amountLabel={`${(
+                                    transaction.total_customer_cents /
+                                    100
+                                  )
+                                    .toFixed(2)
+                                    .replace(".", ",")} €`}
+                                />
+                              )}
                             </td>
                           </tr>
                         );
