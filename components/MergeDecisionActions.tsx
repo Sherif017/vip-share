@@ -41,7 +41,7 @@ export default function MergeDecisionActions({
     if (inFlight.current || effectiveChoice) return;
     const confirmed = window.confirm(
       choice === "accept"
-        ? `Accepter le transfert de ta réservation de la table n°${sourceTableNumber} vers la table n°${targetTableNumber} ?\n\nLe prix et ton Deposit ne changent pas.`
+        ? `Accepter le transfert de ta réservation de la table n°${sourceTableNumber} vers la table n°${targetTableNumber} ?\n\nLe prix et ton paiement ne changent pas.`
         : `Refuser la fusion avec la table n°${targetTableNumber} ?\n\nLa fusion sera annulée et l'organisateur devra choisir une autre solution.`
     );
 
@@ -133,10 +133,7 @@ export default function MergeDecisionActions({
           ✓ Ton prix par personne ne change pas.
         </p>
         <p className="mt-1">
-          ✓ Ton Deposit déjà payé ne change pas.
-        </p>
-        <p className="mt-1">
-          ✓ Le montant à régler sur place ne change pas.
+          ✓ Ton paiement déjà effectué ne change pas.
         </p>
       </div>
 

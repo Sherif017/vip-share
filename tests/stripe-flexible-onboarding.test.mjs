@@ -779,3 +779,28 @@ test("25. Page de reservation : l'etat financier du club n'est jamais transmis a
   assert.ok(!/stripe_/.test(code), "etat Stripe visible cote navigateur");
   assert.ok(!/club_net|service_fee_rate/i.test(code));
 });
+
+test("26. QR du pass : code seul, fond clair avec marge, scanner accepte ancien et nouveau format", () => {
+  const confirmation = readFileSync("app/confirmation/[id]/ConfirmationClient.tsx", "utf8");
+  const scanner = readFileSync("app/admin/scan/ScanClient.tsx", "utf8");
+
+  // Marge claire obligatoire autour du QR (les lecteurs web echouent sur fond sombre).
+  assert.ok(/bg-white p-/.test(confirmation), "le QR doit etre entoure d'une marge claire");
+  assert.ok(!/bg-\[#111111\] p-5">\s*<QRCodeSVG/.test(confirmation), "ancien fond sombre autour du QR");
+  // Charge utile courte : le code de reservation seul.
+  assert.ok(/const qrValue =\s*reservationCode;/.test(confirmation), "le QR doit contenir le code seul");
+  // Le scanner continue d'accepter l'ancien format JSON et le code seul.
+  assert.ok(/vip-share-reservation/.test(scanner));
+  assert.ok(/qrbox:\s*\(/.test(scanner), "zone de scan adaptative");
+});
+
+test("27. Pass et email : un paiement integral n'affiche ni Deposit ni reste sur place", () => {
+  const confirmation = readFileSync("app/confirmation/[id]/ConfirmationClient.tsx", "utf8");
+  const list = readFileSync("app/reservations/page.tsx", "utf8");
+  const email = readFileSync("lib/email/reservation-confirmed.ts", "utf8");
+
+  for (const [name, source] of [["confirmation", confirmation], ["liste", list], ["email", email]]) {
+    assert.ok(!/Deposit/.test(source), `${name} mentionne encore Deposit`);
+    assert.ok(/remainingAmount > 0|remaining_amount\) > 0/.test(source), `${name} : reste sur place non conditionnel`);
+  }
+});

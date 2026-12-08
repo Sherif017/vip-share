@@ -94,7 +94,7 @@ async function buildMessage(reservationId: string) {
     factLine("Table", offer.table_number),
     factLine("Places", `${quantity} place${quantity > 1 ? "s" : ""}`),
     factLine("Réf.", reservation.reservation_code),
-    factLine("Deposit payé", formatEuros(depositPaid)),
+    factLine(remainingAmount > 0 ? "Acompte payé" : "Payé", formatEuros(depositPaid)),
   ];
 
   if (remainingAmount > 0) {

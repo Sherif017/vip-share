@@ -211,9 +211,21 @@ export default function ScanClient() {
         {
           fps: 10,
 
-          qrbox: {
-            width: 250,
-            height: 250,
+          qrbox: (
+            viewfinderWidth: number,
+            viewfinderHeight: number
+          ) => {
+            const edge = Math.floor(
+              Math.min(
+                viewfinderWidth,
+                viewfinderHeight
+              ) * 0.8
+            );
+
+            return {
+              width: edge,
+              height: edge,
+            };
           },
 
           aspectRatio: 1,

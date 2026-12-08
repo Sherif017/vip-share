@@ -414,7 +414,9 @@ export default async function ReservationsPage() {
                           </InfoBadge>
 
                           <InfoBadge>
-                            Deposit payé :{" "}
+                            {Number(reservation.remaining_amount) > 0
+                              ? "Acompte payé"
+                              : "Payé"}{" "}:{" "}
                             {Number(
                               reservation.deposit_paid
                             ).toFixed(
@@ -423,15 +425,17 @@ export default async function ReservationsPage() {
                             €
                           </InfoBadge>
 
-                          <InfoBadge>
-                            Sur place :{" "}
-                            {Number(
-                              reservation.remaining_amount
-                            ).toFixed(
-                              2
-                            )}
-                            €
-                          </InfoBadge>
+                          {Number(reservation.remaining_amount) > 0 && (
+                            <InfoBadge>
+                              Sur place :{" "}
+                              {Number(
+                                reservation.remaining_amount
+                              ).toFixed(
+                                2
+                              )}
+                              €
+                            </InfoBadge>
+                          )}
                         </div>
 
                         <p className="mt-5 text-xs text-zinc-600">

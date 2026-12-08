@@ -94,13 +94,7 @@ export default function ConfirmationClient({
    * sont récupérées au moment du scan.
    */
   const qrValue =
-    JSON.stringify({
-      type:
-        "vip-share-reservation",
-
-      code:
-        reservationCode,
-    });
+    reservationCode;
 
   return (
     <main className="kre-customer min-h-screen bg-black text-white">
@@ -224,7 +218,9 @@ export default function ConfirmationClient({
 
                 <div className="flex justify-between border-t border-zinc-800 pt-5">
                   <span className="text-zinc-400">
-                    Deposit payé
+                    {remainingAmount > 0
+                      ? "Acompte payé"
+                      : "Payé"}
                   </span>
 
                   <span className="font-semibold">
@@ -235,18 +231,20 @@ export default function ConfirmationClient({
                   </span>
                 </div>
 
-                <div className="flex justify-between">
-                  <span className="text-zinc-400">
-                    À payer sur place
-                  </span>
+                {remainingAmount > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-zinc-400">
+                      À payer sur place
+                    </span>
 
-                  <span className="font-semibold">
-                    {formatMoney(
-                      remainingAmount
-                    )}
-                    €
-                  </span>
-                </div>
+                    <span className="font-semibold">
+                      {formatMoney(
+                        remainingAmount
+                      )}
+                      €
+                    </span>
+                  </div>
+                )}
               </div>
 
               <div className="mt-7 rounded-xl border border-zinc-800 p-4">
@@ -271,13 +269,15 @@ export default function ConfirmationClient({
                 K-RÉ {tableNumber}
               </p>
 
-              <div className="rounded-2xl bg-[#111111] p-5">
+              <div className="rounded-2xl bg-white p-6">
                 <QRCodeSVG
                   value={
                     qrValue
                   }
-                  size={190}
-                  level="H"
+                  size={200}
+                  level="M"
+                  bgColor="#ffffff"
+                  fgColor="#000000"
                 />
               </div>
 

@@ -81,7 +81,7 @@ export default function ReservationDecisionActions({
         ? `Confirmer que tu souhaites maintenir ta réservation avec un supplément de ${formatMoney(
             supplementAmount
           )} ?`
-        : "Confirmer ta demande de remboursement du Deposit ?";
+        : "Confirmer ta demande de remboursement de ton paiement ?";
 
     if (
       !window.confirm(
