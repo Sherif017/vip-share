@@ -119,6 +119,9 @@ function harness({
     payment_type: "initial",
     total_customer_cents:
       20550,
+    // Prix VIP seul : les frais de service (550) ne sont jamais rembourses.
+    vip_subtotal_cents:
+      20000,
     club_net_cents:
       17000,
     currency: "eur",
@@ -152,7 +155,7 @@ function harness({
     stripe_transfer_reversal_id:
       null,
     status: "refunding",
-    amount: 20550,
+    amount: 20000,
     currency: "eur",
   };
 
@@ -427,7 +430,7 @@ test(
       h.calls
         .refundCreate[0]
         .params.amount,
-      20550
+      20000
     );
 
     assert.equal(
@@ -481,7 +484,7 @@ test(
       h.calls
         .refundCreate[0]
         .params.amount,
-      20550
+      20000
     );
 
     assert.equal(
@@ -583,7 +586,7 @@ test(
             "re_existing",
 
           amount:
-            20550,
+            20000,
 
           currency:
             "eur",
@@ -666,3 +669,17 @@ test(
     );
   }
 );
+
+
+test("7. frais de service jamais rembourses : montant Stripe = prix VIP, strictement inferieur au total paye", async () => {
+  const h = harness();
+  const engine = loadEngine();
+
+  await engine.refundFullPayment(h.db, h.stripe, h.refund, USER_ID);
+
+  const refunded = h.calls.refundCreate[0].params.amount;
+
+  assert.equal(refunded, 20000);
+  assert.ok(refunded < 20550, "le client ne doit pas recuperer les frais de service");
+  assert.equal(20550 - refunded, 550);
+});

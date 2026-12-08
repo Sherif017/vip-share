@@ -97,6 +97,10 @@ async function buildRequestedMessage(refund: {
     rows.push(factLine("Montant", formatEuros(refund.amount / 100)));
   }
 
+  if (refund.payment_type !== "initial_deposit") {
+    rows.push(factLine("Frais de service", "Non remboursés"));
+  }
+
   rows.push(factLine("Statut", "Remboursement en cours"));
 
   const html = emailShell({
@@ -129,6 +133,10 @@ async function buildCompletedMessage(refund: {
 
   if (refund.amount != null) {
     rows.push(factLine("Montant remboursé", formatEuros(refund.amount / 100), { emphasis: true }));
+  }
+
+  if (refund.payment_type !== "initial_deposit") {
+    rows.push(factLine("Frais de service", "Non remboursés"));
   }
 
   const html = emailShell({

@@ -55,6 +55,9 @@ type PaymentTransaction = {
   total_customer_cents:
     number;
 
+  vip_subtotal_cents:
+    number;
+
   club_net_cents:
     number;
 
@@ -87,6 +90,25 @@ type Reservation = {
   vip_offer_id: string;
   payment_model: string;
 };
+
+
+/*
+ * Règle K-RÉ : un remboursement rend au client le prix VIP
+ * (vip_subtotal_cents) et NE rend PAS les frais de service.
+ * Stripe ne restitue pas ses propres frais sur un remboursement :
+ * les frais de service couvrent ce coût. Le client a payé
+ * total_customer_cents (VIP + frais) ; il récupère le VIP seul.
+ * Cette fonction est l'UNIQUE source du montant remboursé côté code
+ * (la même règle est appliquée en base par prepare_full_payment_refunds
+ * et complete_full_payment_refund).
+ */
+export function refundableCents(
+  txn: {
+    vip_subtotal_cents: number;
+  }
+) {
+  return txn.vip_subtotal_cents;
+}
 
 
 function expectedLedgerPaymentType(
@@ -236,7 +258,7 @@ async function recoverOrCreateRefund(
     successful.find(
       (candidate) =>
         candidate.amount ===
-          txn.total_customer_cents &&
+          refundableCents(txn) &&
 
         candidate.currency
           ?.toLowerCase() ===
@@ -288,7 +310,7 @@ async function recoverOrCreateRefund(
         txn.stripe_payment_intent_id,
 
       amount:
-        txn.total_customer_cents,
+        refundableCents(txn),
 
       metadata: {
         vip_refund_id:
@@ -382,6 +404,7 @@ export async function refundFullPayment(
         reservation_id,
         payment_type,
         total_customer_cents,
+        vip_subtotal_cents,
         club_net_cents,
         currency,
         status,
@@ -463,6 +486,15 @@ export async function refundFullPayment(
     txn.total_customer_cents <= 0 ||
 
     !Number.isInteger(
+      txn.vip_subtotal_cents
+    ) ||
+
+    txn.vip_subtotal_cents <= 0 ||
+
+    txn.vip_subtotal_cents >
+      txn.total_customer_cents ||
+
+    !Number.isInteger(
       txn.club_net_cents
     ) ||
 
@@ -478,7 +510,7 @@ export async function refundFullPayment(
     refund.amount !== null &&
 
     refund.amount !==
-      txn.total_customer_cents
+      refundableCents(txn)
   ) {
     throw new Error(
       "Montant du remboursement incompatible avec le ledger."
@@ -631,7 +663,8 @@ export async function refundFullPayment(
    *   + reversal de son net club éventuel
    *
    * Dans les deux cas le client récupère
-   * le total_customer_cents de CETTE transaction.
+   * le prix VIP de CETTE transaction (vip_subtotal_cents) ;
+   * les frais de service ne sont pas remboursés.
    */
 
   let reversalId =
@@ -695,7 +728,7 @@ export async function refundFullPayment(
 
   if (
     refundStripe.amount !==
-      txn.total_customer_cents ||
+      refundableCents(txn) ||
 
     refundStripe.currency
       ?.toLowerCase() !==
@@ -725,8 +758,7 @@ export async function refundFullPayment(
           paymentIntentId,
 
         p_amount:
-          txn
-            .total_customer_cents,
+          refundableCents(txn),
 
         p_processed_by:
           processedBy,

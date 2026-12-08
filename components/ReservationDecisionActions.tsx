@@ -81,7 +81,7 @@ export default function ReservationDecisionActions({
         ? `Confirmer que tu souhaites maintenir ta réservation avec un supplément de ${formatMoney(
             supplementAmount
           )} ?`
-        : "Confirmer ta demande de remboursement de ton paiement ?";
+        : "Confirmer ta demande de remboursement ?\n\nLe prix de ta place te sera remboursé. Les frais de service ne sont pas remboursés.";
 
     if (
       !window.confirm(

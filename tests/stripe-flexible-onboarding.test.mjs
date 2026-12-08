@@ -815,3 +815,15 @@ test("28. Remboursement : le bouton manager appelle la route du paiement integra
   // Le bouton n'est propose que pour une transaction confirmee.
   assert.ok(/transaction\.status ===\s*"confirmed" && \(\s*<ManagerRefundButton/.test(page));
 });
+
+
+test("29. Remboursement : le bouton annonce le prix VIP et precise que les frais de service ne sont pas rembourses", () => {
+  const button = readFileSync("components/manager/ManagerRefundButton.tsx", "utf8");
+  const page = readFileSync("app/manager/events/[id]/page.tsx", "utf8");
+  const lib = readFileSync("lib/full-payment-refund.ts", "utf8");
+
+  assert.ok(/ne sont pas rembours/.test(button));
+  assert.ok(/amountLabel=\{`\$\{\(\s*transaction\.vip_subtotal_cents/.test(page), "le montant annonce doit etre le prix VIP");
+  assert.ok(!/amount:\s*txn\.total_customer_cents/.test(lib), "le remboursement Stripe ne doit jamais etre le total");
+  assert.ok(/refundableCents\(txn\)/.test(lib));
+});

@@ -908,7 +908,13 @@ export default async function ManagerEventPage({
                                     transaction.reservation_id
                                   }
                                   amountLabel={`${(
-                                    transaction.total_customer_cents /
+                                    transaction.vip_subtotal_cents /
+                                    100
+                                  )
+                                    .toFixed(2)
+                                    .replace(".", ",")} €`}
+                                  feeLabel={`${(
+                                    transaction.service_fee_cents /
                                     100
                                   )
                                     .toFixed(2)

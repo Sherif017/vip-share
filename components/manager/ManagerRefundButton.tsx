@@ -6,11 +6,13 @@ import { useState } from "react";
 type Props = {
   reservationId: string;
   amountLabel: string;
+  feeLabel: string;
 };
 
 export default function ManagerRefundButton({
   reservationId,
   amountLabel,
+  feeLabel,
 }: Props) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -22,7 +24,7 @@ export default function ManagerRefundButton({
     }
 
     const confirmation = window.prompt(
-      `REMBOURSEMENT\n\nLe client sera remboursé de ${amountLabel} sur sa carte. Son pass VIP sera annulé.\n\nTape exactement : REMBOURSER`
+      `REMBOURSEMENT\n\nLe client sera remboursé de ${amountLabel} (prix VIP) sur sa carte. Les frais de service (${feeLabel}) ne sont pas remboursés. Son pass VIP sera annulé.\n\nTape exactement : REMBOURSER`
     );
 
     if (confirmation !== "REMBOURSER") {
