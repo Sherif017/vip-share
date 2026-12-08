@@ -58,7 +58,9 @@ export async function updateSession(request: NextRequest) {
     isPath("/auth") ||
     isPath("/legal") ||
     isPath("/privacy") ||
-    isPath("/terms");
+    isPath("/terms") ||
+    isPath("/contact") ||
+    isPath("/pre-inscription");
 
   // Les handlers API doivent produire leurs propres réponses JSON 401/403.
   // Le proxy continue cependant à rafraîchir les cookies Supabase ci-dessus.

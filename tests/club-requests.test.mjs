@@ -196,3 +196,11 @@ test("14. manager surfaces are manager-only; public page links are wired", () =>
   assert.match(readFileSync("app/manager/layout.tsx", "utf8"), /href="\/manager\/demandes"/);
   assert.match(readFileSync("app/privacy/page.tsx", "utf8"), /Demandes de clubs/);
 });
+
+test("15. proxy: pre-registration and contact pages are public (no login redirect)", () => {
+  const proxy = readFileSync("lib/supabase/proxy.ts", "utf8");
+  assert.match(proxy, /isPath\("\/pre-inscription"\)/);
+  assert.match(proxy, /isPath\("\/contact"\)/);
+  // The manager surfaces stay behind login.
+  assert.doesNotMatch(proxy, /isPath\("\/manager/);
+});
