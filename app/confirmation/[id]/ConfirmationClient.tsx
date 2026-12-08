@@ -6,6 +6,7 @@ import {
 
 import Link from "next/link";
 
+import ShareTableButton from "@/components/ShareTableButton";
 import TableNotFullNotice from "@/components/TableNotFullNotice";
 
 type ConfirmationClientProps = {
@@ -18,6 +19,7 @@ type ConfirmationClientProps = {
   depositPaid: number;
   remainingAmount: number;
   serviceFee: number;
+  offerId: string;
 
   status: string;
 
@@ -61,6 +63,7 @@ export default function ConfirmationClient({
   depositPaid,
   remainingAmount,
   serviceFee,
+  offerId,
 
   status,
 
@@ -320,6 +323,18 @@ export default function ConfirmationClient({
             </div>
           </div>
         </div>
+
+        <ShareTableButton
+          eventSlug={eventSlug}
+          offerId={offerId}
+          eventName={eventName}
+          clubName={clubName}
+          tableNumber={tableNumber}
+          remaining={Math.max(
+            tableCapacity - tableParticipants,
+            0
+          )}
+        />
 
         <TableNotFullNotice variant="next-steps" />
 

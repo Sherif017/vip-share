@@ -247,6 +247,7 @@ export default async function ConfirmationPage({
   return (
     <ConfirmationClient
       serviceFee={serviceFee}
+      offerId={offer.id}
       reservationCode={
         reservation.reservation_code
       }

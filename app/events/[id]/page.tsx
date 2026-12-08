@@ -5,6 +5,8 @@ import {
 import Link from "next/link";
 import TableNotFullNotice from "@/components/TableNotFullNotice";
 import { notFound } from "next/navigation";
+import type { Metadata } from "next";
+import { SITE_URL, seatsLeftLabel, tableInvitePath } from "@/lib/table-invite";
 
 import { supabase } from "@/lib/supabase";
 
@@ -40,8 +42,73 @@ function money(value: number) {
   return new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 }).format(value);
 }
 
-export default async function EventPage({ params }: { params: Promise<{ id: string }> }) {
+function decodeSlug(id: string) {
+  try {
+    return decodeURIComponent(id);
+  } catch {
+    return id;
+  }
+}
+
+/**
+ * Aperçu de lien pour « Rejoins ma table » (WhatsApp, iMessage, Instagram…).
+ * Sans ?table=, on garde les métadonnées par défaut du site. Seules des
+ * informations déjà publiques sont exposées (soirée, club, places restantes).
+ */
+export async function generateMetadata({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ table?: string }>;
+}): Promise<Metadata> {
+  const { table } = await searchParams;
+  if (!table) return {};
+
+  const slug = decodeSlug((await params).id);
+  const { data } = await supabase
+    .from("events")
+    .select("slug, name, image_url, clubs (name, city), vip_offers (id, table_number, capacity, spots_reserved)")
+    .eq("slug", slug)
+    .eq("status", "published")
+    .maybeSingle();
+
+  if (!data) return {};
+
+  const club = Array.isArray(data.clubs) ? data.clubs[0] : data.clubs;
+  const offer = (data.vip_offers ?? []).find((item: { id: string }) => item.id === table);
+  if (!club || !offer) return {};
+
+  const remaining = Math.max(Number(offer.capacity) - Number(offer.spots_reserved), 0);
+  const title = `Rejoins ma table K-RÉ ${offer.table_number} — ${data.name}`;
+  const description =
+    remaining > 0
+      ? `${club.name}, ${club.city} · ${seatsLeftLabel(remaining)}. Réserve ta place à ma table.`
+      : `${club.name}, ${club.city} · Cette table est complète.`;
+
+  return {
+    title,
+    description,
+    robots: { index: false, follow: true },
+    openGraph: {
+      title,
+      description,
+      type: "website",
+      url: `${SITE_URL}${tableInvitePath(data.slug, offer.id)}`,
+      images: data.image_url ? [data.image_url] : undefined,
+    },
+  };
+}
+
+export default async function EventPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ table?: string }>;
+}) {
   const { id } = await params;
+  const { table: invitedTableId } = await searchParams;
 
   // Next.js peut transmettre un segment déjà décodé ou encodé.
   // Les anciens slugs contenant des espaces et accents restent valides.
@@ -104,6 +171,20 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
   const date = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long" }).format(new Date(`${event.event_date}T12:00:00`));
   const now = new Date().getTime();
 
+  const invitedOffer = invitedTableId
+    ? offers.find((offer) => offer.id === invitedTableId)
+    : undefined;
+  const invitedRemaining = invitedOffer
+    ? Math.max(Number(invitedOffer.capacity) - Number(invitedOffer.spots_reserved), 0)
+    : 0;
+  const invitedAvailable =
+    !!invitedOffer &&
+    invitedRemaining > 0 &&
+    !reservationsClosed &&
+    !(invitedOffer.booking_deadline
+      ? new Date(invitedOffer.booking_deadline).getTime() <= now
+      : false);
+
   return (
     <main className="bg-ink">
       <div className="mx-auto max-w-7xl px-5 py-6 sm:px-8 sm:py-10 lg:px-10">
@@ -130,6 +211,31 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
           <InfoItem label="Horaires" value={`${event.start_time.slice(0, 5)}–${event.end_time.slice(0, 5)}`} />
           {club.address && <InfoItem label="Adresse" value={club.address} />}
         </section>
+
+        {invitedOffer && (
+          <section
+            className="mt-6 rounded-[1.25rem] bg-surface p-5 ring-1 ring-inset ring-champagne/60 sm:p-6"
+            aria-labelledby="invite-title"
+          >
+            <p className="eyebrow text-champagne">Invitation</p>
+            <h2 id="invite-title" className="mt-2 font-display text-2xl text-cream">
+              On t&apos;invite à rejoindre la table K-RÉ {invitedOffer.table_number}
+            </h2>
+            <p className="mt-2 text-sm leading-6 text-muted">
+              {invitedAvailable
+                ? `${seatsLeftLabel(invitedRemaining)} · ${money(Number(invitedOffer.price_per_person))} € par personne. Tu règles uniquement ta place, en ligne.`
+                : "Cette table n'est plus disponible. Découvre les autres tables de la soirée ci-dessous."}
+            </p>
+            {invitedAvailable && (
+              <Link
+                href={`/booking/${encodeURIComponent(event.slug)}?table=${invitedOffer.id}`}
+                className="mt-4 inline-flex min-h-11 items-center justify-center rounded-full bg-champagne px-6 text-sm font-semibold text-ink transition hover:bg-champagne-light"
+              >
+                Rejoindre cette table <span className="ml-2" aria-hidden="true">→</span>
+              </Link>
+            )}
+          </section>
+        )}
 
         {event.table_map_url && (
           <section className="mt-9" aria-labelledby="map-title">
@@ -160,7 +266,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
                 !reservationsClosed;
               const percentage = capacity > 0 ? Math.min((reserved / capacity) * 100, 100) : 0;
               return (
-                <article key={offer.id} className="rounded-[1.2rem] bg-surface p-4 ring-1 ring-inset ring-white/[0.07] transition hover:bg-[#151515] sm:p-5">
+                <article key={offer.id} className={`rounded-[1.2rem] bg-surface p-4 ring-1 ring-inset transition hover:bg-[#151515] sm:p-5 ${offer.id === invitedOffer?.id ? "ring-champagne/70" : "ring-white/[0.07]"}`}>
                   <div className="flex items-start justify-between gap-4"><div><p className="eyebrow">K-RÉ</p><h3 className="mt-1 font-display text-2xl text-cream">{offer.table_number}</h3></div><p className="text-right text-sm text-muted">{remaining}/{capacity}<br /><span className="text-xs">places libres</span></p></div>
                   <div className="mt-5 flex items-end justify-between gap-4"><div><p className="text-xs uppercase tracking-[0.14em] text-muted">Prix / personne</p><p className="mt-1 text-2xl font-semibold text-cream">{money(Number(offer.price_per_person))} €</p></div><p className="text-right text-xs text-muted">Deposit {money(Number(offer.deposit_per_person))} €<br />puis {money(Number(offer.remaining_per_person))} €</p></div>
                   <div className="mt-4 h-1 overflow-hidden rounded-full bg-[#111111]/[0.08]" aria-label={`${reserved} places réservées sur ${capacity}`}><div className="h-full rounded-full bg-champagne" style={{ width: `${percentage}%` }} /></div>

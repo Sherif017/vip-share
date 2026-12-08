@@ -6,6 +6,7 @@ import {
   TABLE_NOT_FULL_INTRO,
   TABLE_NOT_FULL_TITLE,
 } from "@/lib/table-not-full-copy";
+import { SITE_URL, tableInvitePath } from "@/lib/table-invite";
 import { getServiceFeesByReservation } from "@/lib/reservation-fees";
 import { claimAndSend } from "@/lib/email/dispatch";
 import {
@@ -53,8 +54,9 @@ async function buildMessage(reservationId: string) {
       reservation_code,
       deposit_paid,
       remaining_amount,
-      vip_offers ( table_number ),
+      vip_offers ( id, table_number ),
       events (
+        slug,
         name,
         event_date,
         start_time,
@@ -123,7 +125,7 @@ async function buildMessage(reservationId: string) {
   const html = emailShell({
     heading: "Ta place en VIP.",
     subheading: `Ta réservation est enregistrée, ${reservation.firstname}.`,
-    bodyHtml: factCard(rows) + tableNotFullHtml(),
+    bodyHtml: factCard(rows) + inviteFriendsHtml(offer.id, event.slug) + tableNotFullHtml(),
     ctaUrl: RESERVATIONS_URL,
     ctaLabel: "Voir ma réservation",
   });
@@ -140,5 +142,18 @@ function tableNotFullHtml() {
     <p style="margin:0 0 6px;color:#f7f4ee;font-weight:bold;font-size:14px;">${escapeHtml(TABLE_NOT_FULL_TITLE)}</p>
     <p style="margin:0 0 8px;color:#c9c4ba;font-size:13px;line-height:1.5;">${escapeHtml(TABLE_NOT_FULL_INTRO)}</p>
     <p style="margin:0;color:#c9c4ba;font-size:13px;line-height:1.5;">${escapeHtml(TABLE_NOT_FULL_OUTCOME)}</p>
+  </div>`;
+}
+
+function inviteFriendsHtml(offerId: unknown, eventSlug: unknown) {
+  if (typeof offerId !== "string" || typeof eventSlug !== "string") {
+    return "";
+  }
+
+  const url = `${SITE_URL}${tableInvitePath(eventSlug, offerId)}&utm_source=email&utm_medium=table_invite`;
+
+  return `<div style="margin-top:20px;text-align:center;">
+    <p style="margin:0 0 10px;color:#c9c4ba;font-size:13px;line-height:1.5;">Plus la table se remplit, plus la soirée est assurée.</p>
+    <a href="${escapeHtml(url)}" style="display:inline-block;border:1px solid #d8b56a;color:#d8b56a;font-weight:bold;text-decoration:none;padding:10px 22px;border-radius:999px;font-size:13px;">Invite tes amis à ta table</a>
   </div>`;
 }

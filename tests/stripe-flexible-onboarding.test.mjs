@@ -884,3 +884,26 @@ test("32. legacy deposit leftovers are gone from customer and club-facing text",
   const adminPage = readFileSync("app/admin/events/[id]/page.tsx", "utf8");
   assert.match(adminPage, /hasRefundablePayment && !isFullPayment \? <AdminRefundButton/);
 });
+
+test("33. 'Rejoins ma table' link: shareable, public-data only, previewable", () => {
+  const invite = readFileSync("lib/table-invite.ts", "utf8");
+  assert.match(invite, /\/events\/\$\{encodeURIComponent\(eventSlug\)\}\?table=/);
+  assert.doesNotMatch(invite, /firstname|email|user_id/i);
+
+  const eventPage = readFileSync("app/events/[id]/page.tsx", "utf8");
+  assert.match(eventPage, /generateMetadata/);
+  assert.match(eventPage, /index: false/);
+  assert.match(eventPage, /On t&apos;invite à rejoindre la table/);
+  // The table id is only matched against loaded offers, never echoed raw.
+  assert.doesNotMatch(eventPage, /\{invitedTableId\}/);
+
+  const confirmation = readFileSync("app/confirmation/[id]/ConfirmationClient.tsx", "utf8");
+  assert.match(confirmation, /<ShareTableButton/);
+
+  const button = readFileSync("components/ShareTableButton.tsx", "utf8");
+  assert.match(button, /navigator\.share/);
+  assert.match(button, /wa\.me/);
+
+  const email = readFileSync("lib/email/reservation-confirmed.ts", "utf8");
+  assert.match(email, /Invite tes amis à ta table/);
+});
