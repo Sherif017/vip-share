@@ -869,3 +869,18 @@ test("31. customers are told what happens when a table is not full, everywhere",
   assert.match(terms, /id="table-non-complete"/);
   assert.match(terms, /frais de\s+service K-RÉ, affichés avant le paiement,\s+ne sont pas remboursés/);
 });
+
+test("32. legacy deposit leftovers are gone from customer and club-facing text", () => {
+  const terms = readFileSync("app/terms/page.tsx", "utf8");
+  assert.doesNotMatch(terms, /Deposit/);
+  assert.match(terms, /intégralité\s+du prix de ses places/);
+
+  const newForm = readFileSync("app/admin/events/new/NewEventForm.tsx", "utf8");
+  assert.doesNotMatch(newForm, /Le Deposit/);
+  assert.match(newForm, /La commission doit être comprise/);
+
+  // The legacy deposit refund button must not be offered on full-payment
+  // reservations: its route only handles legacy deposits.
+  const adminPage = readFileSync("app/admin/events/[id]/page.tsx", "utf8");
+  assert.match(adminPage, /hasRefundablePayment && !isFullPayment \? <AdminRefundButton/);
+});

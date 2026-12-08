@@ -877,7 +877,7 @@ export default async function AdminEventPage({
             </div>
             <ProgressBar percentage={progress}/>
             <div className="flex flex-wrap items-center gap-4">
-              {allRefundsCompleted ? <span className="text-green-400">Remboursée</span> : refundInProgress ? <span className="text-amber-300">Remboursement en cours</span> : hasRefundablePayment ? <AdminRefundButton reservationId={reservation.id}/> : null}
+              {allRefundsCompleted ? <span className="text-green-400">Remboursée</span> : refundInProgress ? <span className="text-amber-300">Remboursement en cours</span> : hasRefundablePayment && !isFullPayment ? <AdminRefundButton reservationId={reservation.id}/> : isFullPayment && reservation.status === "confirmed" ? <span className="text-xs text-zinc-500">Remboursement géré par K-RÉ</span> : null}
               {reservation.status === "confirmed" && <Link href={`/confirmation/${reservation.reservation_code}`} className="underline underline-offset-4">Voir le pass</Link>}
             </div>
           </div>

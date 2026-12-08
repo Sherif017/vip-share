@@ -34,14 +34,16 @@ export default function TermsPage() {
             <p>
               L&apos;utilisateur sélectionne un événement,
               le nombre de places souhaitées et procède
-              au paiement du Deposit indiqué lors
-              de la réservation.
+              au paiement en ligne de l&apos;intégralité
+              du prix de ses places, auquel s&apos;ajoutent
+              les frais de service K-RÉ indiqués avant
+              le paiement.
             </p>
 
             <p className="mt-3">
               Une réservation n&apos;est considérée comme
               confirmée qu&apos;après validation du
-              paiement du Deposit.
+              paiement.
             </p>
           </section>
 
@@ -51,15 +53,18 @@ export default function TermsPage() {
             </h2>
 
             <p>
-              Le prix total d&apos;une place ainsi que
-              le Deposit à payer immédiatement sont
-              indiqués avant validation de la réservation.
+              Le prix d&apos;une place, les frais de
+              service K-RÉ et le montant total à payer
+              sont indiqués avant validation de la
+              réservation.
             </p>
 
             <p className="mt-3">
-              Le montant restant est payé sur place,
-              selon les modalités indiquées pour
-              l&apos;événement concerné.
+              Le prix des places est réglé intégralement
+              en ligne. Aucun complément n&apos;est à
+              payer sur place, sauf complément demandé
+              par l&apos;organisateur lorsqu&apos;une table
+              n&apos;est pas complète (article 5).
             </p>
           </section>
 

@@ -236,7 +236,7 @@ export default function NewEventForm({
       commissionPercentage > 100
     ) {
       throw new Error(
-        "Le Deposit doit être compris entre 1 % et 100 %."
+        "La commission doit être comprise entre 1 % et 100 %."
       );
     }
 

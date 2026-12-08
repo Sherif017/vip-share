@@ -404,7 +404,7 @@ export default function EditEventForm({
         100
     ) {
       setError(
-        "Le Deposit doit être compris entre 0% et 100%."
+        "Le pourcentage d'acompte (ancien modèle) doit être compris entre 0 % et 100 %."
       );
 
       return;
