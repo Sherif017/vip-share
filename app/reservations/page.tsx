@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import MergeDecisionActions from "@/components/MergeDecisionActions";
 import SupplementDecisionActions from "@/components/SupplementDecisionActions";
 import { createClient } from "@/lib/supabase/server";
+import { getServiceFeesByReservation } from "@/lib/reservation-fees";
 
 type MergeChoice =
   | "accept"
@@ -179,6 +180,13 @@ export default async function ReservationsPage() {
 
   const reservations =
     (data ?? []) as unknown as Reservation[];
+
+  const serviceFeesByReservation =
+    await getServiceFeesByReservation(
+      reservations.map(
+        (reservation) => reservation.id
+      )
+    );
 
   const mergeTargetIds = Array.from(
     new Set(
@@ -413,12 +421,31 @@ export default async function ReservationsPage() {
                             €
                           </InfoBadge>
 
+                          {(serviceFeesByReservation.get(
+                            reservation.id
+                          ) ?? 0) > 0 && (
+                            <InfoBadge>
+                              Frais de service :{" "}
+                              {(
+                                serviceFeesByReservation.get(
+                                  reservation.id
+                                ) ?? 0
+                              ).toFixed(2)}
+                              €
+                            </InfoBadge>
+                          )}
+
                           <InfoBadge>
                             {Number(reservation.remaining_amount) > 0
                               ? "Acompte payé"
                               : "Payé"}{" "}:{" "}
-                            {Number(
-                              reservation.deposit_paid
+                            {(
+                              Number(
+                                reservation.deposit_paid
+                              ) +
+                              (serviceFeesByReservation.get(
+                                reservation.id
+                              ) ?? 0)
                             ).toFixed(
                               2
                             )}

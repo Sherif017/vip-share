@@ -10,6 +10,7 @@ import {
 import ConfirmationClient from "./ConfirmationClient";
 import RefreshStatus from "./RefreshStatus";
 import { isPassAccessible } from "@/lib/vip-status";
+import { getServiceFeesByReservation } from "@/lib/reservation-fees";
 
 type VipOffer = {
   id: string;
@@ -236,8 +237,16 @@ export default async function ConfirmationPage({
     );
   }
 
+  const serviceFee =
+    (
+      await getServiceFeesByReservation([
+        reservation.id,
+      ])
+    ).get(reservation.id) ?? 0;
+
   return (
     <ConfirmationClient
+      serviceFee={serviceFee}
       reservationCode={
         reservation.reservation_code
       }

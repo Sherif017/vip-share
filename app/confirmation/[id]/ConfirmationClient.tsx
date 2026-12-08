@@ -15,6 +15,7 @@ type ConfirmationClientProps = {
   totalPrice: number;
   depositPaid: number;
   remainingAmount: number;
+  serviceFee: number;
 
   status: string;
 
@@ -57,6 +58,7 @@ export default function ConfirmationClient({
   totalPrice,
   depositPaid,
   remainingAmount,
+  serviceFee,
 
   status,
 
@@ -216,6 +218,21 @@ export default function ConfirmationClient({
                   </span>
                 </div>
 
+                {serviceFee > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-zinc-400">
+                      Frais de service
+                    </span>
+
+                    <span>
+                      {formatMoney(
+                        serviceFee
+                      )}
+                      €
+                    </span>
+                  </div>
+                )}
+
                 <div className="flex justify-between border-t border-zinc-800 pt-5">
                   <span className="text-zinc-400">
                     {remainingAmount > 0
@@ -225,7 +242,7 @@ export default function ConfirmationClient({
 
                   <span className="font-semibold">
                     {formatMoney(
-                      depositPaid
+                      depositPaid + serviceFee
                     )}
                     €
                   </span>

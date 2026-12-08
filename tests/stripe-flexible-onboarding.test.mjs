@@ -827,3 +827,22 @@ test("29. Remboursement : le bouton annonce le prix VIP et precise que les frais
   assert.ok(!/amount:\s*txn\.total_customer_cents/.test(lib), "le remboursement Stripe ne doit jamais etre le total");
   assert.ok(/refundableCents\(txn\)/.test(lib));
 });
+
+test("30. customer-facing amounts show the service fee and the real total paid", () => {
+  const helper = readFileSync("lib/reservation-fees.ts", "utf8");
+  assert.match(helper, /payment_transactions/);
+  assert.match(helper, /\.eq\("status", "confirmed"\)/);
+
+  for (const file of [
+    "app/confirmation/[id]/page.tsx",
+    "app/reservations/page.tsx",
+    "lib/email/reservation-confirmed.ts",
+  ]) {
+    const source = readFileSync(file, "utf8");
+    assert.match(source, /getServiceFeesByReservation/, file);
+  }
+
+  const client = readFileSync("app/confirmation/[id]/ConfirmationClient.tsx", "utf8");
+  assert.match(client, /Frais de service/);
+  assert.match(client, /depositPaid \+ serviceFee/);
+});

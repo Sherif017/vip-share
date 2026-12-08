@@ -1,6 +1,7 @@
 import "server-only";
 
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { getServiceFeesByReservation } from "@/lib/reservation-fees";
 import { claimAndSend } from "@/lib/email/dispatch";
 import {
   emailShell,
@@ -86,6 +87,8 @@ async function buildMessage(reservationId: string) {
   const quantity = Number(reservation.quantity);
   const depositPaid = Number(reservation.deposit_paid);
   const remainingAmount = Number(reservation.remaining_amount);
+  const serviceFee =
+    (await getServiceFeesByReservation([reservationId])).get(reservationId) ?? 0;
 
   const rows = [
     factLine("", event.name, { emphasis: true }),
@@ -94,8 +97,18 @@ async function buildMessage(reservationId: string) {
     factLine("Table", offer.table_number),
     factLine("Places", `${quantity} place${quantity > 1 ? "s" : ""}`),
     factLine("Réf.", reservation.reservation_code),
-    factLine(remainingAmount > 0 ? "Acompte payé" : "Payé", formatEuros(depositPaid)),
   ];
+
+  if (serviceFee > 0) {
+    rows.push(factLine("Frais de service", formatEuros(serviceFee)));
+  }
+
+  rows.push(
+    factLine(
+      remainingAmount > 0 ? "Acompte payé" : "Payé",
+      formatEuros(depositPaid + serviceFee)
+    )
+  );
 
   if (remainingAmount > 0) {
     rows.push(factLine("Restant sur place", formatEuros(remainingAmount)));

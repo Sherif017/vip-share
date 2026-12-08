@@ -223,6 +223,11 @@ function harness(options = {}) {
     // Chantier 1 (Stripe Connect) : le webhook importe maintenant ce
     // module pour account.updated, hors périmètre de cette suite P0.
     '@/lib/stripe-connect': { applyStripeAccountSnapshot: async () => {} },
+    // Frais de service affichés dans l'email : lecture de payment_transactions
+    // couverte par tests/stripe-flexible-onboarding.test.mjs (test 30).
+    '@/lib/reservation-fees': {
+      getServiceFeesByReservation: async () => new Map(),
+    },
   };
 
   // lib/email/dispatch.ts et lib/email/shared.ts sont du vrai code
