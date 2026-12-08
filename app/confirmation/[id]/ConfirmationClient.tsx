@@ -6,6 +6,8 @@ import {
 
 import Link from "next/link";
 
+import TableNotFullNotice from "@/components/TableNotFullNotice";
+
 type ConfirmationClientProps = {
   reservationCode: string;
   firstname: string;
@@ -318,6 +320,8 @@ export default function ConfirmationClient({
             </div>
           </div>
         </div>
+
+        <TableNotFullNotice variant="next-steps" />
 
         <div className="mt-8 grid gap-4 sm:grid-cols-2">
           <Link

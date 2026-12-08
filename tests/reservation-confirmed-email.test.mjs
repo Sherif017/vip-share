@@ -233,6 +233,7 @@ function harness(options = {}) {
   // lib/email/dispatch.ts et lib/email/shared.ts sont du vrai code
   // partagé (claim/send/mark) : on les charge réellement plutôt que de
   // les mocker, pour continuer à tester l'orchestration effective.
+  dependencies['@/lib/table-not-full-copy'] = load('lib/table-not-full-copy.ts', dependencies, clock, logs);
   dependencies['@/lib/email/shared'] = load('lib/email/shared.ts', dependencies, clock, logs);
   dependencies['@/lib/email/dispatch'] = load('lib/email/dispatch.ts', dependencies, clock, logs);
 

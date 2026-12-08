@@ -1,6 +1,13 @@
 import Link from "next/link";
 
 import PageContainer from "@/components/ui/PageContainer";
+import {
+  TABLE_NOT_FULL_ANCHOR,
+  TABLE_NOT_FULL_INTRO,
+  TABLE_NOT_FULL_OPTIONS,
+  TABLE_NOT_FULL_OUTCOME,
+  TABLE_NOT_FULL_TITLE,
+} from "@/lib/table-not-full-copy";
 
 const steps = [
   {
@@ -75,6 +82,25 @@ export default function HomePage() {
               </article>
             ))}
           </div>
+        </section>
+
+        <section id="table-non-pleine" className="kre-landing-section scroll-mt-24" aria-labelledby="not-full-title">
+          <div className="kre-landing-section-heading">
+            <p className="eyebrow text-champagne">Bon à savoir</p>
+            <h2 id="not-full-title" className="mt-3 font-display text-4xl tracking-[-0.04em] text-cream sm:text-5xl">{TABLE_NOT_FULL_TITLE} ?</h2>
+            <p className="mt-5 text-base leading-7 text-muted sm:text-lg">{TABLE_NOT_FULL_INTRO}</p>
+          </div>
+          <div className="kre-landing-steps">
+            {TABLE_NOT_FULL_OPTIONS.map((option, index) => (
+              <article key={option.title} className="kre-step-card">
+                <p className="kre-step-number">0{index + 1}</p>
+                <h3 className="mt-12 text-xl font-semibold tracking-tight text-cream">{option.title}</h3>
+                <p className="mt-3 text-sm leading-6 text-muted">{option.text}</p>
+              </article>
+            ))}
+          </div>
+          <p className="mx-auto mt-8 max-w-2xl text-center text-base font-medium leading-7 text-cream">{TABLE_NOT_FULL_OUTCOME}</p>
+          <p className="mt-3 text-center text-sm"><Link href={TABLE_NOT_FULL_ANCHOR} className="text-champagne underline underline-offset-4 hover:text-champagne-light">Voir les conditions</Link></p>
         </section>
 
         <section className="kre-landing-section kre-landing-principle" aria-labelledby="principle-title">

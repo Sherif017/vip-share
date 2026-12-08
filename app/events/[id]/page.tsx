@@ -3,6 +3,7 @@ import {
   eventIsOver,
 } from "@/lib/event-time";
 import Link from "next/link";
+import TableNotFullNotice from "@/components/TableNotFullNotice";
 import { notFound } from "next/navigation";
 
 import { supabase } from "@/lib/supabase";
@@ -145,6 +146,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
             <div><p className="eyebrow text-champagne">Ta place</p><h2 id="tables-title" className="mt-2 font-display text-3xl text-cream">Tables disponibles</h2></div>
             <p className="hidden text-sm text-muted sm:block">Réserve uniquement les places dont tu as besoin.</p>
           </div>
+          <TableNotFullNotice variant="card" />
           <div className="mt-5 grid gap-3 md:grid-cols-2">
             {offers.map((offer) => {
               const capacity = Number(offer.capacity);

@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 
+import TableNotFullNotice from "@/components/TableNotFullNotice";
+
 import {
   FormEvent,
   useRef,
@@ -159,6 +161,8 @@ export default function CheckoutClient({
                   <Field label="Email" value={email} onChange={setEmail} type="email" />
                   <Field label="Téléphone" value={phone} onChange={setPhone} type="tel" />
                 </div>
+
+                <TableNotFullNotice variant="compact" />
 
                 <label className="mt-7 flex cursor-pointer gap-3">
                   <input

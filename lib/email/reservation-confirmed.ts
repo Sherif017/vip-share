@@ -1,10 +1,16 @@
 import "server-only";
 
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import {
+  TABLE_NOT_FULL_OUTCOME,
+  TABLE_NOT_FULL_INTRO,
+  TABLE_NOT_FULL_TITLE,
+} from "@/lib/table-not-full-copy";
 import { getServiceFeesByReservation } from "@/lib/reservation-fees";
 import { claimAndSend } from "@/lib/email/dispatch";
 import {
   emailShell,
+  escapeHtml,
   factCard,
   factLine,
   formatEuros,
@@ -117,7 +123,7 @@ async function buildMessage(reservationId: string) {
   const html = emailShell({
     heading: "Ta place en VIP.",
     subheading: `Ta réservation est enregistrée, ${reservation.firstname}.`,
-    bodyHtml: factCard(rows),
+    bodyHtml: factCard(rows) + tableNotFullHtml(),
     ctaUrl: RESERVATIONS_URL,
     ctaLabel: "Voir ma réservation",
   });
@@ -127,4 +133,12 @@ async function buildMessage(reservationId: string) {
     subject: "Ta réservation K-RÉ est enregistrée ✨",
     html,
   };
+}
+
+function tableNotFullHtml() {
+  return `<div style="border-top:1px solid rgba(216,181,106,0.2);margin-top:20px;padding-top:16px;">
+    <p style="margin:0 0 6px;color:#f7f4ee;font-weight:bold;font-size:14px;">${escapeHtml(TABLE_NOT_FULL_TITLE)}</p>
+    <p style="margin:0 0 8px;color:#c9c4ba;font-size:13px;line-height:1.5;">${escapeHtml(TABLE_NOT_FULL_INTRO)}</p>
+    <p style="margin:0;color:#c9c4ba;font-size:13px;line-height:1.5;">${escapeHtml(TABLE_NOT_FULL_OUTCOME)}</p>
+  </div>`;
 }

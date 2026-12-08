@@ -846,3 +846,26 @@ test("30. customer-facing amounts show the service fee and the real total paid",
   assert.match(client, /Frais de service/);
   assert.match(client, /depositPaid \+ serviceFee/);
 });
+
+test("31. customers are told what happens when a table is not full, everywhere", () => {
+  const copy = readFileSync("lib/table-not-full-copy.ts", "utf8");
+  assert.match(copy, /pas pleine/);
+  assert.match(copy, /fusion/i);
+  assert.match(copy, /remboursé du prix de ta place/);
+
+  for (const file of [
+    "app/page.tsx",
+    "lib/email/reservation-confirmed.ts",
+    "components/TableNotFullNotice.tsx",
+  ]) {
+    assert.match(readFileSync(file, "utf8"), /table-not-full-copy/, file);
+  }
+
+  assert.match(readFileSync("app/events/[id]/page.tsx", "utf8"), /TableNotFullNotice variant="card"/);
+  assert.match(readFileSync("app/checkout/[id]/CheckoutClient.tsx", "utf8"), /TableNotFullNotice variant="compact"/);
+  assert.match(readFileSync("app/confirmation/[id]/ConfirmationClient.tsx", "utf8"), /TableNotFullNotice variant="next-steps"/);
+
+  const terms = readFileSync("app/terms/page.tsx", "utf8");
+  assert.match(terms, /id="table-non-complete"/);
+  assert.match(terms, /frais de\s+service K-RÉ, affichés avant le paiement,\s+ne sont pas remboursés/);
+});

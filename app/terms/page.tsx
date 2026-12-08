@@ -82,9 +82,9 @@ export default function TermsPage() {
             </p>
           </section>
 
-          <section>
+          <section id="table-non-complete" className="scroll-mt-24">
             <h2 className="mb-3 text-xl font-semibold text-cream">
-              5. Nombre de participants
+              5. Nombre de participants et table non complète
             </h2>
 
             <p>
@@ -97,6 +97,30 @@ export default function TermsPage() {
               Lorsque cette condition s&apos;applique,
               elle est indiquée sur la page de
               l&apos;événement.
+            </p>
+
+            <p className="mt-3">
+              Si une table n&apos;est pas complète à
+              l&apos;approche de la soirée,
+              l&apos;organisateur décide de la suite :
+              il peut maintenir la table telle quelle,
+              proposer une fusion avec une autre table,
+              ou demander un complément de prix aux
+              participants.
+            </p>
+
+            <p className="mt-3">
+              Tu es informé par e-mail et dans ton
+              espace « Mes réservations ». Tu peux alors
+              accepter la proposition ou demander à être
+              remboursé, dans le délai indiqué.
+            </p>
+
+            <p className="mt-3">
+              Si tu refuses la proposition, ou si
+              l&apos;organisateur ne maintient pas la
+              table, le prix de tes places t&apos;est
+              remboursé.
             </p>
           </section>
 
@@ -138,6 +162,14 @@ export default function TermsPage() {
               Lorsqu&apos;un remboursement est dû,
               celui-ci est effectué selon les modalités
               précisées par K-RÉ.
+            </p>
+
+            <p className="mt-3">
+              Le remboursement porte sur le prix des
+              places et est effectué sur la carte
+              utilisée pour le paiement. Les frais de
+              service K-RÉ, affichés avant le paiement,
+              ne sont pas remboursés.
             </p>
           </section>
 
